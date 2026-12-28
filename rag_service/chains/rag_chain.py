@@ -4,6 +4,7 @@ Combines vector retrieval, MongoDB tools, conversation memory, and LLM
 into a production-grade conversational RAG pipeline.
 """
 
+import asyncio
 import logging
 from typing import Optional
 
@@ -13,22 +14,31 @@ from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 from langchain_core.documents import Document
 
 from config import config
-from chains.prompts import CHAT_PROMPT, CONDENSE_QUESTION_PROMPT
-from retrieval.vectorstore import get_retriever
+from chains.prompts import CHAT_PROMPT
+from retrieval.vectorstore import search_collections
 from retrieval.mongo_tool import query_report_database
 from memory.conversation import memory_manager
 
 logger = logging.getLogger(__name__)
 
 
-def _get_llm() -> ChatGroq:
-    """Create the Groq LLM instance."""
+def _groq(model: str, reasoning_effort: str) -> ChatGroq:
     return ChatGroq(
-        model=config.LLM_MODEL,
+        model=model,
         api_key=config.GROQ_API_KEY,
         temperature=config.LLM_TEMPERATURE,
         max_tokens=config.LLM_MAX_TOKENS,
-        reasoning_format="hidden",  # qwen3.8-27b is a reasoning model; hide <think> traces
+        reasoning_effort=reasoning_effort,
+        reasoning_format="hidden",
+        max_retries=0,  # on a 429, switch models instead of sleeping ~30s
+    )
+
+
+def _get_llm():
+    """Groq LLM with a fallback model that has its own rate limit."""
+    # "none" turns off Qwen's hidden reasoning, which costs time and tokens
+    return _groq(config.LLM_MODEL, "none").with_fallbacks(
+        [_groq(config.LLM_FALLBACK_MODEL, "low")]
     )
 
 
@@ -123,19 +133,10 @@ async def process_chat(
     llm = _get_llm()
     chat_history = memory_manager.get_history(session_id)
 
-    # ── Step 1: Condense follow-up questions ──────────────────
-    standalone_question = question
-    if chat_history:
-        try:
-            condense_chain = CONDENSE_QUESTION_PROMPT | llm | StrOutputParser()
-            standalone_question = await condense_chain.ainvoke({
-                "chat_history": chat_history,
-                "question": question,
-            })
-            logger.info(f"[{session_id}] Condensed: {standalone_question[:80]}...")
-        except Exception as e:
-            logger.warning(f"[{session_id}] Condensation failed, using original: {e}")
-            standalone_question = question
+    # ── Step 1: Give follow-ups context for retrieval ─────────
+    # Prefixing the previous question avoids a second LLM call.
+    previous = [m.content for m in chat_history if m.type == "human"]
+    search_query = f"{previous[-1]}\n{question}" if previous else question
 
     # ── Step 2: Retrieve context ──────────────────────────────
     context_parts = []
@@ -143,9 +144,9 @@ async def process_chat(
     confidence = 0.0
 
     # 2a: Check if this is a report data query → use MongoDB tool
-    if _is_report_query(standalone_question):
+    if _is_report_query(question):
         try:
-            mongo_result = query_report_database.invoke(standalone_question)
+            mongo_result = query_report_database.invoke(question)
             context_parts.append(f"[Live Database Results]\n{mongo_result}")
             all_sources.append({"name": "CivicPulse Database (Live)", "category": "database"})
             confidence = 0.9
@@ -155,14 +156,11 @@ async def process_chat(
 
     # 2b: Always also search vector store for supplementary context
     try:
-        # Search both collections
-        docs_retriever = get_retriever(config.CHROMA_COLLECTION_DOCS)
-        gov_retriever = get_retriever(config.CHROMA_COLLECTION_GOV)
-
-        docs_results = await docs_retriever.ainvoke(standalone_question)
-        gov_results = await gov_retriever.ainvoke(standalone_question)
-
-        all_docs = docs_results + gov_results
+        all_docs = await asyncio.to_thread(
+            search_collections,
+            search_query,
+            [config.CHROMA_COLLECTION_DOCS, config.CHROMA_COLLECTION_GOV],
+        )
 
         if all_docs:
             context_parts.append(_format_docs(all_docs))
@@ -172,10 +170,7 @@ async def process_chat(
             if not confidence:  # Don't override MongoDB confidence
                 confidence = min(0.5 + (len(all_docs) * 0.1), 0.95)
 
-        logger.info(
-            f"[{session_id}] Retrieved {len(docs_results)} platform docs, "
-            f"{len(gov_results)} gov docs."
-        )
+        logger.info(f"[{session_id}] Retrieved {len(all_docs)} docs.")
     except Exception as e:
         logger.error(f"[{session_id}] Vector retrieval error: {e}")
         if not context_parts:

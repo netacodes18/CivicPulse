@@ -4,6 +4,7 @@ Manages two collections: platform docs and government schemes.
 """
 
 import logging
+from functools import lru_cache
 from pathlib import Path
 
 import chromadb
@@ -15,6 +16,7 @@ from config import config
 logger = logging.getLogger(__name__)
 
 
+@lru_cache(maxsize=1)
 def _get_embedding_function() -> GoogleGenerativeAIEmbeddings:
     """Create Google embedding function for vectorizing documents."""
     return GoogleGenerativeAIEmbeddings(
@@ -30,6 +32,7 @@ def _get_chroma_client() -> chromadb.PersistentClient:
     return chromadb.PersistentClient(path=str(persist_dir))
 
 
+@lru_cache(maxsize=None)
 def get_vectorstore(collection_name: str | None = None) -> Chroma:
     """
     Get a LangChain Chroma vectorstore instance.
@@ -72,6 +75,15 @@ def get_retriever(collection_name: str | None = None, top_k: int | None = None):
         search_type="similarity",
         search_kwargs={"k": top_k},
     )
+
+
+def search_collections(query: str, collection_names: list[str]) -> list:
+    """Embed the query once and search every collection with that vector."""
+    vector = _get_embedding_function().embed_query(query)
+    docs = []
+    for name in collection_names:
+        docs += get_vectorstore(name).similarity_search_by_vector(vector, k=config.RETRIEVAL_TOP_K)
+    return docs
 
 
 def get_multi_collection_retriever(top_k: int | None = None):
