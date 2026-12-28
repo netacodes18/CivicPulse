@@ -10,7 +10,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: RAG_SERVICE_URL
-        value: http://civicpulse-rag:10000
+        value: https://civicpulse-rag-9ork.onrender.com
 
   - type: web
     name: civicpulse-rag
