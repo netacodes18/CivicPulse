@@ -145,23 +145,14 @@ def ingest_all(dry_run: bool = False) -> dict:
     if platform_chunks:
         logger.info(f"\n💾 Storing {len(platform_chunks)} platform chunks in ChromaDB...")
         platform_store = get_vectorstore(config.CHROMA_COLLECTION_DOCS)
-        # Clear existing data for idempotent ingestion
-        try:
-            platform_store.delete_collection()
-            platform_store = get_vectorstore(config.CHROMA_COLLECTION_DOCS)
-        except Exception:
-            pass  # Collection might not exist yet
+        platform_store.reset_collection()  # keeps ingestion idempotent
         platform_store.add_documents(platform_chunks)
         logger.info(f"   ✓ Stored in collection: {config.CHROMA_COLLECTION_DOCS}")
 
     if gov_chunks:
         logger.info(f"\n💾 Storing {len(gov_chunks)} government chunks in ChromaDB...")
         gov_store = get_vectorstore(config.CHROMA_COLLECTION_GOV)
-        try:
-            gov_store.delete_collection()
-            gov_store = get_vectorstore(config.CHROMA_COLLECTION_GOV)
-        except Exception:
-            pass
+        gov_store.reset_collection()  # keeps ingestion idempotent
         gov_store.add_documents(gov_chunks)
         logger.info(f"   ✓ Stored in collection: {config.CHROMA_COLLECTION_GOV}")
 

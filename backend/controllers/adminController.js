@@ -63,6 +63,8 @@ exports.updateReportStatus = async (req, res) => {
       return res.status(400).json({ message: "Version (__v) is required for concurrency control" });
     }
 
+    const previous = await Report.findById(req.params.id).select("status");
+
     const updated = await Report.findOneAndUpdate(
       { _id: req.params.id, __v: version },
       { $set: { status }, $inc: { __v: 1 } },
@@ -83,7 +85,7 @@ exports.updateReportStatus = async (req, res) => {
       action: "STATUS_UPDATE",
       admin: req.user.id,
       details: `Updated report status to ${status}`,
-      metadata: { from: existingReport ? existingReport.status : "unknown", to: status },
+      metadata: { from: previous ? previous.status : "unknown", to: status },
       targetModel: "Report",
       targetId: updated._id,
       state: updated.state

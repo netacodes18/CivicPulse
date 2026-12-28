@@ -15,7 +15,7 @@ A: You need a web browser (Chrome, Firefox, Safari, or Edge), an email address f
 A: Currently, CivicPulse does not have a self-service password reset feature. Please contact the platform administrator for assistance.
 
 ### Q: Can I change my state or area after registration?
-A: Currently, state and area are set during registration and cannot be changed through the UI. Contact an administrator if you need to update your location.
+A: Yes. Open the Profile page and click "Edit Profile" to change your state and local area.
 
 ## Reporting Issues
 
@@ -29,7 +29,7 @@ A: Photos are optional but highly recommended. A clear photo helps administrator
 A: CivicPulse accepts JPEG (.jpg, .jpeg) and PNG (.png) images. The maximum file size is 5MB.
 
 ### Q: Can I edit my report after submitting?
-A: Yes, you can edit the title and description of your own reports. Go to "My Reports", find the report, and click to edit. You cannot change the category or image after submission.
+A: There is currently no edit button in the app. If a report has a mistake, delete it from "My Reports" and submit it again.
 
 ### Q: Can I delete my report?
 A: Yes, you can delete your own reports from the "My Reports" page. Once deleted, the report and its comments will be permanently removed.
