@@ -4,6 +4,7 @@ Used by the RAG chain to answer questions about CivicPulse report data.
 """
 
 import logging
+import re
 from typing import Optional
 
 from langchain_core.tools import tool
@@ -45,7 +46,12 @@ def _get_db():
         return None
 
 
-def _get_report_stats(state: str = None, area: str = None) -> dict:
+def _state_filter(state: str) -> dict:
+    """Match the whole state name, ignoring case."""
+    return {"$regex": f"^{re.escape(state)}$", "$options": "i"}
+
+
+def _get_report_stats(state: str = None, area: str = None, pincode: str = None) -> dict:
     """Get aggregated report statistics, optionally filtered by state/area."""
     db = _get_db()
     if db is None:
@@ -54,9 +60,11 @@ def _get_report_stats(state: str = None, area: str = None) -> dict:
     try:
         match_filter = {}
         if state:
-            match_filter["state"] = {"$regex": state, "$options": "i"}
+            match_filter["state"] = _state_filter(state)
         if area:
             match_filter["area"] = {"$regex": area, "$options": "i"}
+        if pincode:
+            match_filter["pincode"] = pincode
 
         pipeline = [
             {"$match": match_filter} if match_filter else {"$match": {}},
@@ -85,6 +93,7 @@ def _get_report_stats(state: str = None, area: str = None) -> dict:
                 "pending": 0,
                 "in_progress": 0,
                 "resolved": 0,
+                "resolution_rate": "N/A",
                 "filter": match_filter or "none",
             }
 
@@ -105,7 +114,7 @@ def _get_report_stats(state: str = None, area: str = None) -> dict:
         return {"error": f"Query failed: {str(e)}"}
 
 
-def _get_recent_reports(limit: int = 5, state: str = None) -> list[dict]:
+def _get_recent_reports(limit: int = 5, state: str = None, pincode: str = None) -> list[dict]:
     """Get the most recent reports."""
     db = _get_db()
     if db is None:
@@ -114,7 +123,9 @@ def _get_recent_reports(limit: int = 5, state: str = None) -> list[dict]:
     try:
         query_filter = {}
         if state:
-            query_filter["state"] = {"$regex": state, "$options": "i"}
+            query_filter["state"] = _state_filter(state)
+        if pincode:
+            query_filter["pincode"] = pincode
 
         reports = list(
             db.reports.find(query_filter, {
@@ -142,7 +153,7 @@ def _get_recent_reports(limit: int = 5, state: str = None) -> list[dict]:
         return [{"error": f"Query failed: {str(e)}"}]
 
 
-def _get_category_breakdown(state: str = None) -> list[dict]:
+def _get_category_breakdown(state: str = None, pincode: str = None) -> list[dict]:
     """Get report counts by category."""
     db = _get_db()
     if db is None:
@@ -151,7 +162,9 @@ def _get_category_breakdown(state: str = None) -> list[dict]:
     try:
         match_filter = {}
         if state:
-            match_filter["state"] = {"$regex": state, "$options": "i"}
+            match_filter["state"] = _state_filter(state)
+        if pincode:
+            match_filter["pincode"] = pincode
 
         pipeline = [
             {"$match": match_filter} if match_filter else {"$match": {}},
@@ -173,7 +186,11 @@ def _get_category_breakdown(state: str = None) -> list[dict]:
 
 
 @tool
-def query_report_database(question: str) -> str:
+def query_report_database(
+    question: str,
+    user_state: Optional[str] = None,
+    user_pincode: Optional[str] = None,
+) -> str:
     """Query the CivicPulse report database for live statistics and data.
 
     Use this tool to answer questions about:
@@ -185,6 +202,8 @@ def query_report_database(question: str) -> str:
 
     Args:
         question: Natural language question about report data.
+        user_state: The asking user's state, used when the question names none.
+        user_pincode: The asking user's pincode, used for "my area" questions.
 
     Returns:
         A formatted string with the query results.
@@ -211,11 +230,28 @@ def query_report_database(question: str) -> str:
             state = s
             break
 
+    # Match the dashboard: default to the user's own state unless they ask
+    # about another state or the whole country/platform.
+    platform_wide = any(
+        kw in question_lower
+        for kw in ["all states", "all over", "across india", "in india", "nationwide", "platform"]
+    )
+    if not state and not platform_wide:
+        state = user_state
+
+    # "My area" means the user's pincode; otherwise stay at state level.
+    local = any(
+        kw in question_lower
+        for kw in ["my area", "my pincode", "my pin code", "my locality", "near me", "mere area", "mera area", "मेरे क्षेत्र", "मेरे इलाके"]
+    )
+    pincode = user_pincode if local else None
+    place = f" in pincode {pincode}" if pincode else f" in {state.title()}" if state else ""
+
     # Determine what kind of query the user is asking
     if any(kw in question_lower for kw in ["recent", "latest", "new", "last"]):
-        reports = _get_recent_reports(limit=5, state=state)
+        reports = _get_recent_reports(limit=5, state=state, pincode=pincode)
         if reports and "error" not in reports[0]:
-            result = f"**Recent Reports{f' in {state.title()}' if state else ''}:**\n\n"
+            result = f"**Recent Reports{place}:**\n\n"
             for i, r in enumerate(reports, 1):
                 result += (
                     f"{i}. **{r.get('title', 'Untitled')}**\n"
@@ -228,9 +264,9 @@ def query_report_database(question: str) -> str:
         return "No recent reports found." if not reports else reports[0].get("error", "Unknown error")
 
     elif any(kw in question_lower for kw in ["category", "categories", "breakdown", "type"]):
-        breakdown = _get_category_breakdown(state=state)
+        breakdown = _get_category_breakdown(state=state, pincode=pincode)
         if breakdown and "error" not in breakdown[0]:
-            result = f"**Category Breakdown{f' in {state.title()}' if state else ''}:**\n\n"
+            result = f"**Category Breakdown{place}:**\n\n"
             for item in breakdown:
                 result += f"- **{item['category'].title()}**: {item['count']} reports\n"
             return result
@@ -238,16 +274,12 @@ def query_report_database(question: str) -> str:
 
     else:
         # Default: return overall statistics
-        stats = _get_report_stats(state=state, area=area)
+        stats = _get_report_stats(state=state, area=area, pincode=pincode)
         if "error" in stats:
             return f"Error querying database: {stats['error']}"
 
-        filter_desc = ""
-        if state:
-            filter_desc = f" in {state.title()}"
-
         return (
-            f"**Report Statistics{filter_desc}:**\n\n"
+            f"**Report Statistics{place}:**\n\n"
             f"- **Total Reports**: {stats['total']}\n"
             f"- **Pending**: {stats['pending']}\n"
             f"- **In Progress**: {stats['in_progress']}\n"

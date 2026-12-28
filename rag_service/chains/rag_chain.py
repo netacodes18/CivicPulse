@@ -96,6 +96,8 @@ def _format_user_context(user_context: dict) -> str:
         parts.append(f"- User's State: {user_context['state']}")
     if user_context.get("area"):
         parts.append(f"- User's Area: {user_context['area']}")
+    if user_context.get("pincode"):
+        parts.append(f"- User's Pincode: {user_context['pincode']}")
     if user_context.get("role"):
         parts.append(f"- User's Role: {user_context['role']}")
     if user_context.get("username"):
@@ -146,7 +148,11 @@ async def process_chat(
     # 2a: Check if this is a report data query → use MongoDB tool
     if _is_report_query(question):
         try:
-            mongo_result = query_report_database.invoke(question)
+            mongo_result = query_report_database.invoke({
+                "question": question,
+                "user_state": (user_context or {}).get("state"),
+                "user_pincode": (user_context or {}).get("pincode"),
+            })
             context_parts.append(f"[Live Database Results]\n{mongo_result}")
             all_sources.append({"name": "CivicPulse Database (Live)", "category": "database"})
             confidence = 0.9

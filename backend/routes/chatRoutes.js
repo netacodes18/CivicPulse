@@ -48,6 +48,7 @@ router.post("/", async (req, res) => {
     const userContext = {
       state: req.user?.state || null,
       area: req.user?.area || null,
+      pincode: req.user?.pincode || null,
       role: req.user?.role || null,
       username: req.user?.username || null,
     };
