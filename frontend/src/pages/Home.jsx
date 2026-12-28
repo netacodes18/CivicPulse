@@ -38,7 +38,7 @@ const Home = () => {
       }
       try {
         const [reportsRes, statsRes, catRes] = await Promise.all([
-          api.get("/api/user/community", { headers: { Authorization: `Bearer ${token}` } }),
+          api.get("/api/user/community", { params: { pincode: user?.pincode }, headers: { Authorization: `Bearer ${token}` } }),
           api.get("/api/user/dashboard-stats", { headers: { Authorization: `Bearer ${token}` } }),
           api.get("/api/user/dashboard-categories", { headers: { Authorization: `Bearer ${token}` } })
         ]);

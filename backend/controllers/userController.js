@@ -347,14 +347,17 @@ exports.getComments = async (req, res) => {
   }
 };
 
-// GET dashboard stats for user's state
+// The dashboard is scoped to the user's pincode (state-wide if they have none)
+const dashboardFilter = ({ state, pincode }) => (pincode ? { state, pincode } : { state });
+
+// GET dashboard stats for user's pincode
 exports.getDashboardStats = async (req, res) => {
   try {
     const startOfWeek = new Date();
     startOfWeek.setDate(startOfWeek.getDate() - 7);
 
     const result = await Report.aggregate([
-      { $match: { state: req.user.state } },
+      { $match: dashboardFilter(req.user) },
       {
         $facet: {
           total: [{ $count: "count" }],
@@ -386,11 +389,11 @@ exports.getDashboardStats = async (req, res) => {
   }
 };
 
-// GET dashboard categories for user's state
+// GET dashboard categories for user's pincode
 exports.getDashboardCategories = async (req, res) => {
   try {
     const categories = await Report.aggregate([
-      { $match: { state: req.user.state } },
+      { $match: dashboardFilter(req.user) },
       { $group: { _id: "$category", count: { $sum: 1 } } },
       { $sort: { count: -1 } }
     ]);

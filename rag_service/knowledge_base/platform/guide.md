@@ -4,7 +4,7 @@
 CivicPulse has Citizen accounts and staff accounts (Department Moderator, Municipal Admin, Super Admin). Staff accounts are for authorised municipal personnel. Log in with your username, password and account type; choosing the wrong account type shows "Access denied". Sign up asks for username, email, mobile number, password, account type, state, PIN code and an optional local area.
 
 ## Dashboard
-The citizen Dashboard shows state-wide numbers: Total Reports (with new ones this week), In Progress and Resolved. It also has the Issue Heatmap, recent reports and report categories. The heatmap shows only reports that have GPS coordinates, coloured by status.
+The citizen Dashboard shows numbers for your PIN code: Total Reports (with new ones this week), In Progress and Resolved. It also has the Issue Heatmap, recent reports and report categories. The heatmap shows only reports that have GPS coordinates, coloured by status.
 
 ## Report an Issue
 Click "Report an Issue" in the left menu. Enter a title, category and description, and check the local area and PIN code. You can attach a JPG or PNG photo up to 5MB, which is compressed automatically, and capture your GPS location. The report is filed in your registered state and routed to the department for its category. Pressing submit twice does not create a duplicate report.
