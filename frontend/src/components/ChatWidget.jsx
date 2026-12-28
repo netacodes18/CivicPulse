@@ -361,7 +361,7 @@ const ChatWidget = () => {
                 <div className="chat-message__bubble">
                   <div className="chat-message__content">
                     {msg.role === "assistant" && !msg.isError ? (
-                      <ReactMarkdown>{msg.content}</ReactMarkdown>
+                      <ReactMarkdown>{msg.content.replace(/<br\s*\/?>/gi, " ")}</ReactMarkdown>
                     ) : (
                       msg.content
                     )}
