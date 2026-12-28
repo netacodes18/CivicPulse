@@ -11,8 +11,7 @@ import {
   Bot,
   User,
   AlertCircle,
-  FileText,
-} from "lucide-react";
+  } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import "./ChatWidget.css";
 
@@ -367,26 +366,6 @@ const ChatWidget = () => {
                       msg.content
                     )}
                   </div>
-                  {/* Sources accordion */}
-                  {msg.sources && msg.sources.length > 0 && (
-                    <details className="chat-sources">
-                      <summary className="chat-sources__toggle">
-                        <FileText size={12} />
-                        {msg.sources.length} source
-                        {msg.sources.length > 1 ? "s" : ""} used
-                      </summary>
-                      <ul className="chat-sources__list">
-                        {msg.sources.map((src, i) => (
-                          <li key={i} className="chat-sources__item">
-                            <span className="chat-sources__badge">
-                              {src.category}
-                            </span>
-                            {src.name}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
                 </div>
               </div>
             ))
