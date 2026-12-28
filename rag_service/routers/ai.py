@@ -17,7 +17,7 @@ def _get_llm():
         api_key=config.GROQ_API_KEY,
         temperature=0.2, # Lower temperature for summarization/translation
         max_tokens=config.LLM_MAX_TOKENS,
-        reasoning_format="hidden", # qwen3.6 is a reasoning model; hide <think> traces
+        reasoning_format="hidden", # qwen3.8 is a reasoning model; hide <think> traces
     )
 
 class SummaryRequest(BaseModel):
